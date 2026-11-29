@@ -6,14 +6,17 @@
 #include "ui/styles/token.h"
 
 // 一个账户条目。离线账户的 uuid 由玩家名按 Java 离线规则生成；
-// LittleSkin 账户存 Yggdrasil 令牌，uuid 是角色 id（32 位无横线）。
+// LittleSkin 账户存 Yggdrasil 令牌，uuid 是角色 id（32 位无横线）；
+// 微软账户存 Minecraft 令牌 + refresh token（Lighty 设备码登录返回）。
 struct AccountEntry {
-    std::wstring type = L"offline";      // offline / littleskin
+    std::wstring type = L"offline";      // offline / littleskin / microsoft
     std::wstring name;                   // 玩家名
     std::wstring uuid;
-    std::wstring accessToken;            // LittleSkin 有效令牌
+    std::wstring accessToken;            // LittleSkin / 微软的 Minecraft 有效令牌
     std::wstring clientToken;
     std::wstring server = L"https://littleskin.cn/api/yggdrasil";
+    std::wstring refreshToken;           // 微软 refresh token（长期，静默刷新用）
+    std::wstring xuid;                   // 微软 xuid（Xbox 用户 id）
 };
 
 // global.json 的 C++ 侧视图（见 docs/ARCHITECTURE.md §3.1）。
@@ -47,6 +50,10 @@ struct Settings {
     // 深度扫描不进的目录（前缀匹配）；内置默认还会加 Windows / Users 等
     std::vector<std::wstring> javaDeepExcludes;
     std::wstring cacheDir;               // 空 = 用默认缓存目录
+
+    // 版本隔离：新版本默认是否隔离（gameDir = versions\<folder>）。
+    // 关闭后新版本默认共享 Root（gameDir = <Root>）。已有版本不受影响。
+    bool versionIsolation = true;
 };
 
 bool LoadSettings(Settings& out, std::string* err = nullptr);
@@ -54,6 +61,14 @@ bool SaveSettings(const Settings& s, std::string* err = nullptr);
 
 // 当前 Root 的绝对路径；roots 为空时返回默认 .minecraft
 std::wstring CurrentRootPath(const Settings& s);
+
+// 根目录管理（多目录）：
+// AddRoot 校验「versions\ 存在」且不重复（忽略大小写与结尾斜杠），成功后自动切到新目录；
+// RemoveRoot 移除指定项并修正 currentRoot。失败时 err 带原因。
+bool AddRoot(Settings& s, const std::wstring& path, std::wstring* err = nullptr);
+bool RemoveRoot(Settings& s, size_t index);
+// 根目录展示名：name 为空时回退到路径最后一段。
+std::wstring RootDisplayName(const Settings& s, size_t index);
 
 // 强调色（#RRGGBB）→ D2D1 颜色
 D2D1_COLOR_F AccentColor(const Settings& s);

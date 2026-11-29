@@ -91,6 +91,46 @@ int32_t lighty_job_cancel(LightyLaunchJob *job);
 /* Releases the handle. */
 void lighty_job_free(LightyLaunchJob *job);
 
+/* -------------------------------------------------------------------------
+ * Microsoft login (Device Code Flow)
+ * ----------------------------------------------------------------------- */
+
+typedef struct LightyAuthJob LightyAuthJob;
+
+/*
+ * Starts a Microsoft login. `client_id` is the Azure AD application (client)
+ * ID — pass the public Minecraft launcher id "00000000402b5328" to avoid
+ * registering your own Azure app.
+ * Returns an opaque job handle, or NULL on bad input.
+ */
+LightyAuthJob *lighty_msa_login(const char *client_id);
+
+/*
+ * Drains one login event as JSON. The event you must handle is the device code:
+ *   {"type":"DeviceCode","user_code":"ABCD1234",
+ *    "verification_uri":"https://www.microsoft.com/link"}
+ *
+ * Returns LIGHTY_POLL_EVENT / LIGHTY_POLL_IDLE / LIGHTY_POLL_FINISHED /
+ * LIGHTY_POLL_FAILED / LIGHTY_BUFFER_TOO_SMALL / LIGHTY_ERR.
+ * Call in a loop until it returns IDLE, FINISHED or FAILED.
+ */
+int32_t lighty_msa_login_poll(LightyAuthJob *job, char *buf, size_t cap);
+
+/*
+ * Profile JSON after a successful login (poll returned FINISHED):
+ *   {"username":..,"uuid":..,"access_token":..,"refresh_token":..,"xuid":..}
+ */
+int32_t lighty_msa_login_profile(LightyAuthJob *job, char *buf, size_t cap);
+
+/* Error text of a failed login (empty string when it succeeded). */
+int32_t lighty_msa_login_error(LightyAuthJob *job, char *buf, size_t cap);
+
+/* Aborts a running login; the handle stays valid until lighty_msa_login_free. */
+int32_t lighty_msa_login_cancel(LightyAuthJob *job);
+
+/* Releases the handle. */
+void lighty_msa_login_free(LightyAuthJob *job);
+
 #ifdef __cplusplus
 }
 #endif

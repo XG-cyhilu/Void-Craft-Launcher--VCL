@@ -4,11 +4,13 @@
 #include "ui/SettingsPage.h"
 #include "ui/JavaPage.h"
 #include "ui/AccountPage.h"
+#include "ui/VersionPage.h"
 #include "core/IconStore.h"
 #include "core/ModWiki.h"
 #include "core/Paths.h"
 #include "core/Text.h"
 #include "ui/styles/token.h"
+#include "lighty_capi.h"
 
 #include <windows.h>
 #include <shellapi.h>
@@ -33,6 +35,7 @@ App::App() {
     ctx_.saveSettings = [this] { SaveSettings(); };
     ctx_.applyUi = [this] { ApplyUi(); };
     ctx_.clearCache = [this] { ClearNetCache(); };
+    ctx_.onRootChanged = [this] { RefreshRootStatus(); };
     // 汉化表：打包在 exe 里的 resource/modwiki/ModWiki.json；开发期可退回目录上的文件
     wiki_ = std::make_unique<ModWiki>();
     if (!wiki_->LoadEmbedded())
@@ -43,6 +46,11 @@ App::App() {
     aboutPage_ = std::make_unique<AboutPage>(&ctx_);
     javaPage_ = std::make_unique<JavaPage>(&ctx_);
     accountPage_ = std::make_unique<AccountPage>(&ctx_);
+    versionPage_ = std::make_unique<VersionPage>(&ctx_);
+
+    // 初始化 Lighty 启动引擎（启动 / 微软登录共用同一个全局上下文）。
+    // name 会拼到 %APPDATA%\<name>，落在 VCL 自己的目录树里。
+    lighty_init("XGStudio\\VoidCraftLauncher");
 }
 
 App::~App() = default;
@@ -319,6 +327,14 @@ void App::ApplyStatusColors() {
         if (*s) (*s)->Ink = ink;
 }
 
+void App::RefreshRootStatus() {
+    if (!statusDir_) return;
+    std::wstring root = CurrentRootPath(settings_);
+    statusDir_->Text = LeafName(root, L".minecraft");
+    statusDir_->Tooltip = root;
+    if (surface_) surface_->Invalidate();
+}
+
 void App::Build(vcui::Widget& body) {
     body_ = &body;
     if (body.Host) body.Bg = ShellBg(body.Host->Th().t);
@@ -555,9 +571,7 @@ void App::RebuildContent() {
     } else if (page_ == 5) {
         pageRoot = aboutPage_->Build(sub_);
     } else if (page_ == 1) {
-        pageRoot = BuildPlaceholder(L"版本", { L"已安装版本一览（读取 .minecraft\\versions）",
-                                              L"启动配置：Java、内存、参数",
-                                              L"启动记录与崩溃日志" });
+        pageRoot = versionPage_->Build(sub_);
     } else if (page_ == 3) {
         if (sub_ == 0) {
             pageRoot = javaPage_->Build(sub_);

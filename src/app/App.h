@@ -16,6 +16,7 @@ class SettingsPage;
 class AboutPage;
 class JavaPage;
 class AccountPage;
+class VersionPage;
 
 // 状态栏片段：一行小字，自己算宽高；Clickable 时手型光标 + 悬停底色
 class StatusText : public vcui::Widget {
@@ -47,6 +48,7 @@ private:
     void Build(vcui::Widget& body);
     void BuildStatusBar(vcui::Widget& body);
     void ApplyStatusColors();     // 状态栏底色 + 文字色（跟随主题 / 强调色）
+    void RefreshRootStatus();     // 游戏目录增删/切换后刷新状态栏右侧目录名
     void SetOperation(const std::wstring& text, vcui::InfoTone tone);
     void InitTitleBar();
     void SyncTitleNav();
@@ -92,6 +94,7 @@ private:
     std::unique_ptr<AboutPage> aboutPage_;
     std::unique_ptr<JavaPage> javaPage_;
     std::unique_ptr<AccountPage> accountPage_;
+    std::unique_ptr<VersionPage> versionPage_;
 
     int page_ = 2;   // 0 主页 / 1 版本 / 2 下载 / 3 管理 / 4 更多
     int sub_ = 0;

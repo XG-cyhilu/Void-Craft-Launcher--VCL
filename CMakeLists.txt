@@ -86,6 +86,7 @@ set(VCL_SOURCES
     src/core/IconStore.cpp
     src/core/ModWiki.cpp
     src/core/Markdown.cpp
+    src/core/VersionScanner.cpp
     src/ui/Common.cpp
     src/ui/DownloadPage.cpp
     src/ui/IconImage.cpp
@@ -94,11 +95,12 @@ set(VCL_SOURCES
     src/ui/JavaPage.cpp
     src/ui/AccountPage.cpp
     src/ui/AboutPage.cpp
+    src/ui/VersionPage.cpp
     src/ui/styles/token.cpp
 )
 
 add_executable(vcl WIN32 ${VCL_SOURCES})
-target_include_directories(vcl PRIVATE src third_party/zoe/include)
+target_include_directories(vcl PRIVATE src third_party/zoe/include third_party/lighty/include)
 target_compile_definitions(vcl PRIVATE
     UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
 target_link_libraries(vcl PRIVATE
@@ -112,6 +114,9 @@ target_link_libraries(vcl PRIVATE
     XGCRYPTO::xgcrypto
     webp
     md4c
+    # LightyLauncherLib（启动 / 微软登录）。静态库用 /MD 动态 CRT。
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/lighty/lib/x64/Release/lighty_capi.lib"
+    bcrypt ws2_32 crypt32 secur32 userenv advapi32 ole32 oleaut32 ntdll
     d2d1 dwrite dwmapi user32 gdi32 shell32 ole32 oleaut32 imm32
     uxtheme comdlg32 shlwapi advapi32 windowscodecs)
 

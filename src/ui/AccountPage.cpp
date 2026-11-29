@@ -249,6 +249,8 @@ void AccountPage::FillList() {
         nameRow->Add(std::make_shared<vcui::Label>(a.name, 14.f, 600));
         if (a.type == L"littleskin")
             nameRow->Add(std::make_shared<vcui::Badge>(L"LittleSkin", vcui::Badge::Accent));
+        else if (a.type == L"microsoft")
+            nameRow->Add(std::make_shared<vcui::Badge>(L"微软", vcui::Badge::Accent));
         else
             nameRow->Add(std::make_shared<vcui::Badge>(L"离线", vcui::Badge::Warning));
         if (cur) nameRow->Add(std::make_shared<vcui::Badge>(L"当前", vcui::Badge::Success));
@@ -320,16 +322,20 @@ void AccountPage::OpenLogin() {
                           [this] {
                               // 用户点遮罩 / 关闭按钮 / Esc：OpenPanel 已经移除了覆盖层，这里只清状态
                               oauth_.reset();
+                              ResetMsa();
                               panelStatus_.reset();
                               statusOff_.reset();
                               statusSecret_.reset();
                               statusOAuth_.reset();
+                              statusMsa_.reset();
+                              msaCode_.reset();
                               panelRoot_ = nullptr;
                               panelBody_.reset();
                               stepMethods_.reset();
                               stepOffline_.reset();
                               stepSecret_.reset();
                               stepOAuth_.reset();
+                              stepMsa_.reset();
                           },
                           &panelBody_);
     if (!card || !panelBody_) return;
@@ -353,16 +359,20 @@ void AccountPage::BuildSteps() {
     stepSecret_->W = -1.f;
     stepOAuth_ = vcui::VBox(8.f);
     stepOAuth_->W = -1.f;
+    stepMsa_ = vcui::VBox(8.f);
+    stepMsa_->W = -1.f;
 
     panelBody_->Add(stepMethods_);
     panelBody_->Add(stepOffline_);
     panelBody_->Add(stepSecret_);
     panelBody_->Add(stepOAuth_);
+    panelBody_->Add(stepMsa_);
 
     BuildMethodsStep();
     BuildOfflineStep();
     BuildSecretStep();
     BuildOAuthStep();
+    BuildMsaStep();
 }
 
 void AccountPage::BuildMethodsStep() {
@@ -378,8 +388,9 @@ void AccountPage::BuildMethodsStep() {
     lsTile->Clicked = [self] { self->ShowStep(2); };
     stepMethods_->Add(lsTile);
 
-    auto ms = std::make_shared<MethodTile>(L"Microsoft 登录", L"正版账户还没接，先留个位置。", true);
-    ms->Tooltip = L"未接入";
+    auto ms = std::make_shared<MethodTile>(
+        L"Microsoft 登录", L"用微软账户登录正版，设备码授权，无需自建 Azure 应用。");
+    ms->Clicked = [self] { self->ShowStep(4); };
     stepMethods_->Add(ms);
 }
 
@@ -517,15 +528,56 @@ void AccountPage::BuildOAuthStep() {
     go->Clicked = [self] { self->StartOAuthAuthorize(L"1555"); };
 }
 
+void AccountPage::BuildMsaStep() {
+    auto self = this;
+    stepMsa_->Clear();
+
+    stepMsa_->Add(Lbl(L"Microsoft 登录", 14.f, T2(*ctx_)));
+
+    statusMsa_ = Lbl(L"点击下方按钮后，会打开浏览器并显示一个设备码；输入后自动完成登录。",
+                     11.f, T3(*ctx_), -1.f, false);
+    statusMsa_->Wrap = true;
+    statusMsa_->H = 40.f;
+    stepMsa_->Add(statusMsa_);
+
+    msaCode_ = Lbl(L"", 22.f, T2(*ctx_), -1.f, false);
+    msaCode_->Align = vcui::HAlign::Center;
+    msaCode_->H = 34.f;
+    msaCode_->Visible = false;
+    stepMsa_->Add(msaCode_);
+
+    auto btns = vcui::HBox(8.f);
+    btns->W = -1.f;
+    auto back = std::make_shared<vcui::Button>(L"返回");
+    back->W = 84.f;
+    back->Clicked = [self] {
+        self->ResetMsa();
+        self->ShowStep(0);
+    };
+    auto sp = std::make_shared<vcui::Widget>();
+    sp->Grow = 1.f;
+    auto go = std::make_shared<vcui::Button>(L"开始登录", true);
+    go->W = 120.f;
+    btns->Add(back);
+    btns->Add(sp);
+    btns->Add(go);
+    stepMsa_->Add(btns);
+
+    go->Clicked = [self] { self->StartMsaLogin(); };
+}
+
 void AccountPage::ShowStep(int step) {
     if (!panelBody_) return;
     if (step != 3 && oauth_) oauth_.reset();
+    if (step != 4 && msa_) ResetMsa();
     if (stepMethods_) stepMethods_->Visible = (step == 0);
     if (stepOffline_) stepOffline_->Visible = (step == 1);
     if (stepSecret_) stepSecret_->Visible = (step == 2);
     if (stepOAuth_) stepOAuth_->Visible = (step == 3);
+    if (stepMsa_) stepMsa_->Visible = (step == 4);
 
-    panelStatus_ = (step == 1) ? statusOff_ : (step == 2) ? statusSecret_ : (step == 3) ? statusOAuth_ : nullptr;
+    panelStatus_ = (step == 1) ? statusOff_ : (step == 2) ? statusSecret_
+                         : (step == 3) ? statusOAuth_ : (step == 4) ? statusMsa_ : nullptr;
     if (panelStatus_) {
         panelStatus_->Text.clear();
         panelStatus_->Color = T3(*ctx_);
@@ -546,16 +598,20 @@ void AccountPage::CloseLoginPanel() {
         ctx_->surface->RemoveOverlayDeferred(panelRoot_);
     }
     if (oauth_) oauth_.reset();
+    ResetMsa();
     panelStatus_.reset();
     statusOff_.reset();
     statusSecret_.reset();
     statusOAuth_.reset();
+    statusMsa_.reset();
+    msaCode_.reset();
     panelRoot_ = nullptr;
     panelBody_.reset();
     stepMethods_.reset();
     stepOffline_.reset();
     stepSecret_.reset();
     stepOAuth_.reset();
+    stepMsa_.reset();
     if (ctx_->surface) ctx_->surface->Invalidate();
 }
 
@@ -646,21 +702,23 @@ void AccountPage::StartOAuthAuthorize(const std::wstring& clientId) {
 }
 
 bool AccountPage::Tick() {
-    if (!oauth_) return false;
-    auto flow = oauth_;
-    if (flow->step == 1) {
-        unsigned long long now = GetTickCount64();
-        if (now > flow->expiresMs) {
-            SetPanelStatus(L"授权码已过期，请重新发起授权。", true);
-            oauth_.reset();
-            return false;
-        }
-        if (now >= flow->nextPollMs) {
-            flow->nextPollMs = now + flow->pollMs;   // 先排下一次，免得请求慢时每帧重发
-            PollDeviceToken();
+    if (oauth_) {
+        auto flow = oauth_;
+        if (flow->step == 1) {
+            unsigned long long now = GetTickCount64();
+            if (now > flow->expiresMs) {
+                SetPanelStatus(L"授权码已过期，请重新发起授权。", true);
+                oauth_.reset();
+            } else if (now >= flow->nextPollMs) {
+                flow->nextPollMs = now + flow->pollMs;   // 先排下一次，免得请求慢时每帧重发
+                PollDeviceToken();
+            }
         }
     }
-    return true;    // 等待/请求期间保持帧循环
+
+    if (msa_) PollMsa();
+
+    return oauth_ || msa_;    // 等待/请求期间保持帧循环
 }
 
 void AccountPage::PollDeviceToken() {
@@ -757,6 +815,117 @@ void AccountPage::CompleteOAuth(const AccountEntry& e) {
     AddAccount(*ctx_->settings, e);
     CloseLoginPanel();
     NotifyChanged(L"已登录 LittleSkin 账户 " + e.name);
+}
+
+// ---------------- 微软登录（Lighty 设备码流） ----------------
+
+void AccountPage::StartMsaLogin() {
+    if (msa_) return;
+    // 公共 client id：Minecraft 官方启动器公开的 Azure 应用 id，多个开源启动器通用。
+    auto flow = std::make_shared<MsaFlow>();
+    flow->job = lighty_msa_login("00000000402b5328");
+    if (!flow->job) {
+        SetPanelStatus(L"无法启动登录（Lighty 未就绪）", true);
+        return;
+    }
+    msa_ = flow;
+    SetPanelStatus(L"正在向微软申请设备码…", false);
+    if (ctx_->surface) ctx_->surface->Invalidate();
+}
+
+void AccountPage::PollMsa() {
+    auto flow = msa_;
+    if (!flow || !flow->job) return;
+
+    char buf[8192];
+    int r = lighty_msa_login_poll(flow->job, buf, sizeof(buf));
+    if (r == 1) {
+        // 事件：拿到设备码
+        std::string json = buf;
+        if (json.find("DeviceCode") != std::string::npos) {
+            std::wstring code = ls::JsonStr(json, "user_code");
+            std::wstring uri = ls::JsonStr(json, "verification_uri");
+            if (!code.empty()) {
+                flow->userCode = code;
+                flow->verifyUrl = uri.empty() ? L"https://www.microsoft.com/link" : uri;
+                flow->step = 1;
+                if (msaCode_) {
+                    msaCode_->Text = code;
+                    msaCode_->Visible = true;
+                }
+                SetPanelStatus(L"请在浏览器输入设备码（已复制到剪贴板），授权后自动继续。", false);
+                CopyText(code);
+                if (!flow->verifyUrl.empty() && !flow->browserOpened) {
+                    flow->browserOpened = true;
+                    std::wstring open = flow->verifyUrl;
+                    std::thread([open] {
+                        CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+                        ShellExecuteW(nullptr, L"open", open.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+                        CoUninitialize();
+                    }).detach();
+                }
+            }
+        }
+    } else if (r == 2) {
+        // 成功：读 profile JSON
+        char pbuf[8192];
+        int pr = lighty_msa_login_profile(flow->job, pbuf, sizeof(pbuf));
+        FinishMsa(pr == 0, Utf8ToWide(pbuf));
+        lighty_msa_login_free(flow->job);
+        flow->job = nullptr;
+        msa_.reset();
+    } else if (r == 3) {
+        // 失败
+        char ebuf[2048];
+        lighty_msa_login_error(flow->job, ebuf, sizeof(ebuf));
+        FinishMsa(false, Utf8ToWide(ebuf));
+        lighty_msa_login_free(flow->job);
+        flow->job = nullptr;
+        msa_.reset();
+    }
+    // r == 0 空闲，继续轮询
+}
+
+void AccountPage::FinishMsa(bool ok, const std::wstring& payload) {
+    if (!ok) {
+        SetPanelStatus(L"登录失败：" + payload, true);
+        return;
+    }
+    std::string json = WideToUtf8(payload);
+    std::wstring name = ls::JsonStr(json, "username");
+    std::wstring uuid = ls::JsonStr(json, "uuid");
+    std::wstring access = ls::JsonStr(json, "access_token");
+    std::wstring refresh = ls::JsonStr(json, "refresh_token");
+    std::wstring xuid = ls::JsonStr(json, "xuid");
+    if (name.empty() || uuid.empty()) {
+        SetPanelStatus(L"登录档案缺少必要字段", true);
+        return;
+    }
+    AccountEntry e;
+    e.type = L"microsoft";
+    e.name = name;
+    e.uuid = uuid;
+    e.accessToken = access;
+    e.refreshToken = refresh;
+    e.xuid = xuid;
+    AddAccount(*ctx_->settings, e);
+    CloseLoginPanel();
+    NotifyChanged(L"已登录微软账户 " + name);
+}
+
+void AccountPage::ResetMsa() {
+    if (msa_) {
+        if (msa_->job) {
+            lighty_msa_login_cancel(msa_->job);
+            lighty_msa_login_free(msa_->job);
+            msa_->job = nullptr;
+        }
+        msa_.reset();
+    }
+    if (msaCode_) {
+        msaCode_->Text.clear();
+        msaCode_->Visible = false;
+    }
 }
 
 } // namespace vcl

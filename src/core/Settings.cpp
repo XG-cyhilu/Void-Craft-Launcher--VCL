@@ -5,6 +5,7 @@
 #include "ui/styles/token.h"
 
 #include <windows.h>
+#include <cstddef>
 #include "xgcfg/xgcfg.h"
 #include "vcui/Surface.h"
 
@@ -89,6 +90,8 @@ bool LoadSettings(Settings& out, std::string* err) {
             if (const xgcfg::Value* v = it.Find("accessToken")) e.accessToken = Utf8ToWide(v->AsString());
             if (const xgcfg::Value* v = it.Find("clientToken")) e.clientToken = Utf8ToWide(v->AsString());
             if (const xgcfg::Value* v = it.Find("server")) e.server = Utf8ToWide(v->AsString());
+            if (const xgcfg::Value* v = it.Find("refreshToken")) e.refreshToken = Utf8ToWide(v->AsString());
+            if (const xgcfg::Value* v = it.Find("xuid")) e.xuid = Utf8ToWide(v->AsString());
             if (e.type.empty()) e.type = L"offline";
             if (e.server.empty()) e.server = L"https://littleskin.cn/api/yggdrasil";
             if (e.uuid.empty() && e.type == L"offline") e.uuid = OfflineUuidOf(e.name);
@@ -115,6 +118,8 @@ bool LoadSettings(Settings& out, std::string* err) {
     if (const xgcfg::Value* v = r.FindPath("ui.listZebra"); v && v->IsBool()) out.listZebra = v->AsBool(false);
     if (const xgcfg::Value* v = r.FindPath("ui.highContrast"); v && v->IsBool()) out.highContrast = v->AsBool(false);
     if (const xgcfg::Value* v = r.FindPath("ui.radiusPercent"); v && v->IsNumber()) out.radiusPercent = (int)v->AsDouble(50);
+    if (const xgcfg::Value* v = r.FindPath("game.versionIsolation"); v && v->IsBool())
+        out.versionIsolation = v->AsBool(true);
     if (out.radiusPercent < 0) out.radiusPercent = 0;
     if (out.radiusPercent > 350) out.radiusPercent = 350;
     if (const xgcfg::Value* v = r.FindPath("download.concurrency"); v && v->IsNumber())
@@ -156,6 +161,7 @@ bool SaveSettings(const Settings& s, std::string* err) {
     cfg.Set("ui.listZebra", xgcfg::Value(s.listZebra));
     cfg.Set("ui.highContrast", xgcfg::Value(s.highContrast));
     cfg.Set("ui.radiusPercent", xgcfg::Value(s.radiusPercent));
+    cfg.Set("game.versionIsolation", xgcfg::Value(s.versionIsolation));
     cfg.Set("account.name", xgcfg::Value(WideToUtf8(s.accountName)));
     cfg.Set("account.current", xgcfg::Value((int64_t)s.currentAccount));
     xgcfg::Value accts;
@@ -170,6 +176,8 @@ bool SaveSettings(const Settings& s, std::string* err) {
         if (!a.clientToken.empty()) item.SetKey("clientToken", xgcfg::Value(WideToUtf8(a.clientToken)));
         if (!a.server.empty() && a.type == L"littleskin")
             item.SetKey("server", xgcfg::Value(WideToUtf8(a.server)));
+        if (!a.refreshToken.empty()) item.SetKey("refreshToken", xgcfg::Value(WideToUtf8(a.refreshToken)));
+        if (!a.xuid.empty()) item.SetKey("xuid", xgcfg::Value(WideToUtf8(a.xuid)));
         accts.Push(std::move(item));
     }
     cfg.Set("account.list", std::move(accts));
@@ -203,6 +211,57 @@ std::wstring CurrentRootPath(const Settings& s) {
     if (!s.roots.empty() && s.currentRoot >= 0 && s.currentRoot < (int)s.roots.size())
         return s.roots[(size_t)s.currentRoot].first;
     return DefaultRootPath();
+}
+
+bool AddRoot(Settings& s, const std::wstring& path, std::wstring* err) {
+    std::wstring p = NormalizePath(path);
+    if (p.empty()) {
+        if (err) *err = L"路径为空";
+        return false;
+    }
+    // 合法性：versions\ 目录必须存在（架构 §2.2）
+    if (!DirExists(JoinPath(p, L"versions"))) {
+        if (err) *err = L"该目录下没有 versions\\ 文件夹，不是有效的 Minecraft 目录";
+        return false;
+    }
+    // 去重：忽略大小写与结尾斜杠
+    std::wstring key = ToLower(Trim(p));
+    for (const auto& r : s.roots) {
+        if (ToLower(Trim(NormalizePath(r.first))) == key) {
+            if (err) *err = L"该目录已在列表中";
+            return false;
+        }
+    }
+    std::wstring name = p;
+    size_t cut = name.find_last_of(L"\\/");
+    if (cut != std::wstring::npos) name = name.substr(cut + 1);
+    if (name.empty()) name = p;
+    s.roots.push_back({ p, name });
+    s.currentRoot = (int)s.roots.size() - 1;
+    return true;
+}
+
+bool RemoveRoot(Settings& s, size_t index) {
+    if (index >= s.roots.size()) return false;
+    s.roots.erase(s.roots.begin() + (std::ptrdiff_t)index);
+    if (s.roots.empty()) {
+        s.currentRoot = 0;
+        return true;
+    }
+    if ((size_t)s.currentRoot == index) s.currentRoot = 0;          // 移除当前项 → 回到第一个
+    else if (s.currentRoot > (int)index) s.currentRoot -= 1;        // 移除的是前面的项 → 索引前移
+    if (s.currentRoot < 0) s.currentRoot = 0;
+    if (s.currentRoot >= (int)s.roots.size()) s.currentRoot = (int)s.roots.size() - 1;
+    return true;
+}
+
+std::wstring RootDisplayName(const Settings& s, size_t index) {
+    if (index >= s.roots.size()) return L"";
+    std::wstring name = Trim(s.roots[index].second);
+    if (!name.empty()) return name;
+    std::wstring p = s.roots[index].first;
+    size_t cut = p.find_last_of(L"\\/");
+    return (cut == std::wstring::npos) ? p : p.substr(cut + 1);
 }
 
 D2D1_COLOR_F AccentColor(const Settings& s) {

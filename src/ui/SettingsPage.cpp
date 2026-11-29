@@ -402,6 +402,23 @@ void SettingsPage::BuildGlobal(const std::shared_ptr<State>& s, vcui::Stack& pag
         if (self->ctx_->saveSettings) self->ctx_->saveSettings();
     };
 
+    // 版本隔离：新版本默认是否隔离（gameDir = versions\<folder>）
+    auto isolate = std::make_shared<vcui::Checkbox>(L"", st.versionIsolation);
+    isolate->Changed = [self](bool on) {
+        auto& cfg = *self->ctx_->settings;
+        cfg.versionIsolation = on;
+        if (self->ctx_->saveSettings) self->ctx_->saveSettings();
+        self->ctx_->Toast(on ? L"新版本将默认版本隔离（mods/config/saves 存于 versions\\<版本>）"
+                             : L"新版本将默认共享游戏目录（mods/config/saves 存于游戏根目录）",
+                          vcui::InfoTone::Info);
+    };
+
+    page.Add(GroupCard(L"版本", {
+        CheckLine(L"新版本默认启用版本隔离", isolate,
+                  L"隔离：每个版本的 mods/config/saves/options.txt 存放在各自的 versions\\<版本> 目录下；"
+                  L"关闭后所有版本共用游戏根目录下的这些文件夹。已有版本不受此开关影响。"),
+    }));
+
     page.Add(GroupCard(L"下载", {
         Pair(Field(L"游戏下载源", mirror),
              Field(L"同时下载任务数", conc)),
