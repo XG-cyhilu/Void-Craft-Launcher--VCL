@@ -1,4 +1,4 @@
-﻿// Copyright 2026 XGstudio
+// Copyright 2026 XGstudio
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -65,6 +65,7 @@ public:
     bool Enabled = true;
     bool Interactive = false;  // 命中测试的真正目标（装饰性子节点不接管点击）
     bool Clip = false;         // 为真时子项被裁剪到内容区
+    bool CaptionBand = false;  // 顶部窄带内可当标题栏拖动（滚动视口用）
     bool Caption = false;      // 标记为窗口拖动区（标题栏用）
     float Opacity = 1.f;       // 子树整体不透明度（弹层淡入用）
     std::wstring Id;

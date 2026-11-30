@@ -311,6 +311,7 @@ void Grid::LayoutChildren() {
 
 ScrollView::ScrollView() {
     Clip = true;
+    CaptionBand = true;
     Grow = 1.f;
     Interactive = true;
     FocusRing = false;   // 焦点只是为了键盘滚动，不该给整个视口套一圈描边

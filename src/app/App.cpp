@@ -521,6 +521,7 @@ void App::RebuildContent() {
     const bool download = page_ == 2;
     content_->PL = content_->PR = 16.f;
     content_->PT = content_->PB = download ? 0.f : 16.f;
+    content_->MT = download ? -11.f : 0.f;
     content_->Clear();
     auto self = this;
 

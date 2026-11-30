@@ -716,6 +716,8 @@ LRESULT Surface::Handle(UINT msg, WPARAM wp, LPARAM lp) {
 
         // 落在 Caption 子树上的非交互区域 → 交给系统做窗口拖动/双击最大化
         Widget* w = root_ ? root_->Hit(x, y) : nullptr;
+        // 标题栏下沿的空白带（卡片顶部内边距）也能拖窗，避免看着像标题栏却拖不动
+        if (y >= 0.f && y < 52.f && (!w || w->CaptionBand)) return HTCAPTION;
         if (!w || !w->Interactive) {
             Widget* any = root_ ? HitAnyDecorative(root_.get(), x, y) : nullptr;
             for (Widget* p = any; p; p = p->Parent)
