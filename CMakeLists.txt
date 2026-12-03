@@ -124,6 +124,8 @@ target_link_libraries(vcl PRIVATE
 # 发布就是一个单文件，不用把 resource 目录跟着 exe 一起搬。
 file(GLOB_RECURSE VCL_RESOURCE_FILES CONFIGURE_DEPENDS
      ${CMAKE_CURRENT_SOURCE_DIR}/resource/*)
+# ModWiki.json 原始表 1.35MB、ModWiki.idx 是未使用的旧索引；运行时只打包紧凑 TSV（0.51MB）。
+list(FILTER VCL_RESOURCE_FILES EXCLUDE REGEX "/resource/modwiki/ModWiki\\.(json|idx)")
 set(VCL_RESOURCE_RC ${CMAKE_CURRENT_BINARY_DIR}/generated/resource_pack.rc)
 set(VCL_RC_TEXT "// 由 CMakeLists 生成：新增 resource 文件后重新 configure 会刷新\n")
 foreach(f ${VCL_RESOURCE_FILES})

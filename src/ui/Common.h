@@ -18,7 +18,7 @@ struct UiCtx {
     vcui::Surface* surface = nullptr;
     AsyncHttp* http = nullptr;
     IconStore* icons = nullptr;
-    ModWiki* wiki = nullptr;   // 汉化名 / 中文检索（resource\modwiki\ModWiki.json）
+    ModWiki* wiki = nullptr;   // 汉化名 / 中文检索（resource\modwiki\ModWiki.tsv）
     Downloader* dl = nullptr;
     Settings* settings = nullptr;
     std::function<void()> saveSettings;

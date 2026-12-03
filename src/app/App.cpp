@@ -36,10 +36,10 @@ App::App() {
     ctx_.applyUi = [this] { ApplyUi(); };
     ctx_.clearCache = [this] { ClearNetCache(); };
     ctx_.onRootChanged = [this] { RefreshRootStatus(); };
-    // 汉化表：打包在 exe 里的 resource/modwiki/ModWiki.json；开发期可退回目录上的文件
+    // 汉化表：打包在 exe 里的 resource/modwiki/ModWiki.tsv；开发期可退回目录上的文件
     wiki_ = std::make_unique<ModWiki>();
     if (!wiki_->LoadEmbedded())
-        wiki_->Load(JoinPath(JoinPath(ResourceDir(), L"modwiki"), L"ModWiki.json"));
+        wiki_->Load(JoinPath(JoinPath(ResourceDir(), L"modwiki"), L"ModWiki.tsv"));
     ctx_.wiki = wiki_.get();
     download_ = std::make_unique<DownloadPage>(&ctx_);
     settingsPage_ = std::make_unique<SettingsPage>(&ctx_);

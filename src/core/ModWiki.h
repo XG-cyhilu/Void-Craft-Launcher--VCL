@@ -5,14 +5,14 @@
 
 namespace vcl {
 
-// ModWiki.json（author 提供的 MC 百科对照表）：slug → 中文名。
+// ModWiki.tsv（author 提供的 MC 百科对照表）：slug → 中文名。
 // 两个用途：
 //   1) 汉化：Modrinth 只给英文标题，这里给卡片补一个中文名；
 //   2) 中文搜索：中文查询先在这张表里命中，再拿条目自带的英文名去查 Modrinth。
 class ModWiki {
 public:
     bool Load(const std::wstring& path);
-    // 从 exe 里打包的 resource/modwiki/ModWiki.json 读
+    // 从 exe 里打包的 resource/modwiki/ModWiki.tsv 读
     bool LoadEmbedded();
     bool Loaded() const { return !entries_.empty(); }
     size_t Size() const { return entries_.size(); }
@@ -31,7 +31,7 @@ public:
                    std::wstring& englishOut) const;
 
 private:
-    bool LoadBytes(const std::string& bytes);
+    bool LoadTsvBytes(const std::string& bytes);
 
     struct Entry {
         std::wstring slug;
